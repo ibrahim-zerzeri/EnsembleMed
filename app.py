@@ -13,8 +13,10 @@ import io
 import json
 import os
 import re
+import sys
 import traceback
 import uuid
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -686,18 +688,35 @@ def make_app() -> tornado.web.Application:
     )
 
 
-async def _serve(host: str, port: int) -> None:
+async def _serve(host: str, preferred_port: int, open_browser: bool = False) -> None:
     app = make_app()
-    app.listen(port, address=host)
-    print(f"EnsembleLab running at http://{host}:{port}", flush=True)
+    bound_port = None
+    for candidate in range(preferred_port, preferred_port + 11):
+        try:
+            app.listen(candidate, address=host)
+            bound_port = candidate
+            break
+        except OSError:
+            continue
+    if bound_port is None:
+        raise RuntimeError(f"Could not bind to any port in range {preferred_port}-{preferred_port + 10}.")
+
+    url = f"http://{host}:{bound_port}"
+    print(f"\n==========================================", flush=True)
+    print(f"  EnsembleLab is running at: {url}", flush=True)
+    print(f"  Press Ctrl+C to stop the server.", flush=True)
+    print(f"==========================================\n", flush=True)
+    if open_browser:
+        webbrowser.open(url)
     await asyncio.Event().wait()
 
 
 def main() -> None:
     port = int(os.environ.get("PORT", "8000"))
     host = os.environ.get("HOST", "127.0.0.1")
+    open_browser = ("--open" in sys.argv) or (os.environ.get("OPEN_BROWSER", "") == "1")
     try:
-        asyncio.run(_serve(host, port))
+        asyncio.run(_serve(host, port, open_browser=open_browser))
     except KeyboardInterrupt:
         print("\nEnsembleLab stopped.", flush=True)
 
